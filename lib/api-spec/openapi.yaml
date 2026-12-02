@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: slicing
+    description: Cloud slicing operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,95 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /jobs:
+    post:
+      operationId: createSliceJob
+      tags: [slicing]
+      summary: Queue a model for slicing
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateSliceJob"
+      responses:
+        "202":
+          description: Slice job accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SliceJob"
+        "400":
+          description: Invalid model or slicer settings
+        "401":
+          description: API key required or invalid
+  /jobs/{job_id}:
+    get:
+      operationId: getSliceJob
+      tags: [slicing]
+      summary: Read slice job progress
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current job state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SliceJob"
+        "404":
+          description: Job not found
+  /jobs/{job_id}/download:
+    get:
+      operationId: getSliceJobDownload
+      tags: [slicing]
+      summary: Download completed G-code
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Generated G-code
+          content:
+            text/x-gcode:
+              schema:
+                type: string
+                format: binary
+        "409":
+          description: Slicing has not finished
+        "404":
+          description: Job or output file not found
+  /slice:
+    post:
+      operationId: sliceModel
+      tags: [slicing]
+      summary: Slice a model and return G-code
+      description: Synchronous alternative to the job-based progress flow.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CreateSliceJob"
+      responses:
+        "200":
+          description: Generated G-code
+          content:
+            text/x-gcode:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid model or slicer settings
+        "401":
+          description: API key required or invalid
 components:
   schemas:
     HealthStatus:
@@ -33,4 +124,43 @@ components:
           type: string
       required:
         - status
+    CreateSliceJob:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+        material:
+          type: string
+          enum: [PLA, PETG]
+        layer_height:
+          type: string
+          enum: ["0.16", "0.20", "0.28"]
+        infill:
+          type: integer
+          enum: [15, 40, 80]
+        supports:
+          type: boolean
+      required: [file, material, layer_height, infill, supports]
+    SliceJob:
+      type: object
+      properties:
+        job_id:
+          type: string
+        status:
+          type: string
+          enum: [queued, slicing, completed, failed]
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        phase:
+          type: string
+        message:
+          type: string
+        file_name:
+          type: string
+        error:
+          type: string
+      required: [job_id, status, progress, phase, message]
 
